@@ -1,8 +1,6 @@
 name: Deploy current all-managers to TestFlight
-run-name: TestFlight - current feat/all-managers
+run-name: TestFlight - official feat/all-managers
 on:
-  push:
-    branches: ["deploy/all-managers-update"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,9 +12,10 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
-      - name: Checkout the validated source revision
+      - name: Checkout official feat/all-managers source
         uses: actions/checkout@v5
         with:
+          repository: LoopKit/LoopWorkspace
           ref: 65e4bb8a066627526d2643fc2baaded3453065e0
           submodules: recursive
           persist-credentials: false

@@ -1,6 +1,8 @@
 name: Deploy current all-managers to TestFlight
 run-name: TestFlight - official feat/all-managers
 on:
+  push:
+    branches: ["deploy/all-managers-update"]
   workflow_dispatch:
 permissions:
   contents: read

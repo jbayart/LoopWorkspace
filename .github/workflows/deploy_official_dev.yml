@@ -1,0 +1,82 @@
+name: Deploy official Loop dev to TestFlight
+run-name: TestFlight - official dev
+on:
+  push:
+    branches: ["deploy/official-dev"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: loop-testflight
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - name: Checkout official dev source
+        uses: actions/checkout@v5
+        with:
+          repository: LoopKit/LoopWorkspace
+          ref: e8b98a523fd239f6fc9d8269fe9f26d5719e5c84
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "e8b98a523fd239f6fc9d8269fe9f26d5719e5c84"
+          test "$(git -C DanaKit rev-parse HEAD)" = "2ba6807bb19318362821f7609f3473fe5a6fa8bb"
+          test "$(git -C Loop rev-parse HEAD)" = "388198affce4f3c16f420334af15e54836c571a5"
+          test "$(git -C LoopKit rev-parse HEAD)" = "831f0f4fc78f601cc05680fb8256e631f43e59a1"
+          git submodule status --recursive | tee source-revisions.txt
+          {
+            echo "LoopWorkspace source: e8b98a523fd239f6fc9d8269fe9f26d5719e5c84"
+            echo "DanaKit: 2ba6807bb19318362821f7609f3473fe5a6fa8bb"
+            echo "Official LoopWorkspace dev with DanaKit loop-dev and both integrated fixes."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Select validated Xcode version
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_27.1.app/Contents/Developer
+          xcodebuild -version
+      - name: Install Ruby and project dependencies
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+      - name: Patch Match tables as in the existing build workflow
+        shell: bash
+        run: |
+          TABLE_PRINTER_PATH=$(bundle exec ruby -e 'puts Gem::Specification.find_by_name("fastlane").gem_dir')/match/lib/match/table_printer.rb
+          test -f "$TABLE_PRINTER_PATH"
+          sed -i "" "/puts(Terminal::Table.new(params))/d" "$TABLE_PRINTER_PATH"
+      - name: Sync clock
+        run: sudo sntp -sS time.windows.com
+      - name: Fastlane Build and Archive
+        run: bundle exec fastlane build_loop
+        env:
+          TEAMID: ${{ secrets.TEAMID }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          FASTLANE_KEY_ID: ${{ secrets.FASTLANE_KEY_ID }}
+          FASTLANE_ISSUER_ID: ${{ secrets.FASTLANE_ISSUER_ID }}
+          FASTLANE_KEY: ${{ secrets.FASTLANE_KEY }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      - name: Fastlane upload to TestFlight
+        run: bundle exec fastlane release
+        env:
+          TEAMID: ${{ secrets.TEAMID }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          FASTLANE_KEY_ID: ${{ secrets.FASTLANE_KEY_ID }}
+          FASTLANE_ISSUER_ID: ${{ secrets.FASTLANE_ISSUER_ID }}
+          FASTLANE_KEY: ${{ secrets.FASTLANE_KEY }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      - name: Upload build logs and symbols
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: testflight-official-dev
+          path: |
+            artifacts
+            buildlog
+            source-revisions.txt
+            *.dSYM.zip
